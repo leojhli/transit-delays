@@ -1,0 +1,23 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: snapshots
+        description: One row per saved feed response, including unreadable ones.
+        loaded_at_field: to_timestamp(feed_ts)
+        config:
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 24, period: hour}
+      - name: trip_updates
+      - name: vehicle_positions
+      - name: gtfs_versions
+      - name: gtfs_routes
+      - name: gtfs_stops
+      - name: gtfs_trips
+      - name: gtfs_stop_times
+      - name: gtfs_calendar_dates
+      - name: weather
+      - name: mbta_bus_events
+        description: Past bus arrivals from the MBTA's public LAMP archive. Not collected by this project.

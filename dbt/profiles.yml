@@ -1,0 +1,12 @@
+transit:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      # Relative to where dbt is started, which is always the project folder.
+      path: "{{ env_var('TRANSIT_DB', 'data/transit.duckdb') }}"
+      threads: 4
+      extensions: [icu]
+      settings:
+        timezone: UTC
+        memory_limit: "{{ env_var('TRANSIT_DB_MEMORY', '4GB') }}"

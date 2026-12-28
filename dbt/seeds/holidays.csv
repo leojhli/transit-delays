@@ -1,0 +1,28 @@
+agency,service_date,name
+mbta,2026-11-11,Veterans Day
+mbta,2026-11-26,Thanksgiving
+mbta,2026-11-27,Day after Thanksgiving
+mbta,2026-12-24,Christmas Eve
+mbta,2026-12-25,Christmas Day
+mbta,2026-12-26,Day after Christmas
+mbta,2026-12-31,New Year's Eve
+mbta,2027-01-01,New Year's Day
+mbta,2027-01-18,Martin Luther King Jr. Day
+mbta,2027-02-15,Presidents' Day
+mbta,2027-04-19,Patriots' Day
+mbta,2027-05-31,Memorial Day
+mbta,2027-06-18,Juneteenth (observed)
+mbta,2027-07-05,Independence Day (observed)
+mbta,2027-09-06,Labor Day
+grt,2026-12-24,Christmas Eve
+grt,2026-12-25,Christmas Day
+grt,2026-12-26,Boxing Day
+grt,2026-12-28,Boxing Day (observed)
+grt,2026-12-31,New Year's Eve
+grt,2027-01-01,New Year's Day
+grt,2027-02-15,Family Day
+grt,2027-03-26,Good Friday
+grt,2027-05-24,Victoria Day
+grt,2027-07-01,Canada Day
+grt,2027-08-02,Civic Holiday
+grt,2027-09-06,Labour Day

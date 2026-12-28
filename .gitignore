@@ -1,0 +1,10 @@
+data/
+.venv/
+__pycache__/
+*.egg-info/
+dbt/target/
+dbt/logs/
+dbt/.user.yml
+.pytest_cache/
+.ruff_cache/
+logs/

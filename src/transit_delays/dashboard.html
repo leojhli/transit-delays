@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bus delays</title>
+<style>
+:root { color-scheme: light; --page:#f9f9f9; --card:#fff; --ink:#191919; --ink2:#666; --grid:#e7e7e7;
+  --axis:#c2c2c2; --ring:rgba(11,11,11,.1); --s1:#257de0; --s2:#f47230; --s3:#00b894; --quiet:#b4b4b4; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0b0b0b; --card:#191919; --ink:#efefef;
+  --ink2:#9c9c9c; --grid:#303030; --axis:#474747; --ring:rgba(255,255,255,.1); --s1:#338ced; --s2:#e76624;
+  --s3:#00a888; --quiet:#6b6b6b; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:1080px; margin:0 auto; padding:32px 20px 64px; }
+h1 { font-size:26px; line-height:1.2; margin:0 0 4px; }
+h2 { font-size:16px; margin:0; } p { margin:4px 0 0; } .sub { color:var(--ink2); max-width:70ch; }
+.controls { margin:20px 0; display:flex; gap:16px; flex-wrap:wrap; align-items:center; }
+fieldset { border:0; padding:0; margin:0; display:flex; gap:8px; flex-wrap:wrap; }
+.controls label { border:1px solid var(--axis); border-radius:8px; padding:7px 14px; cursor:pointer; background:var(--card); }
+.controls input { position:absolute; opacity:0; } .controls label:has(:checked) { border-color:var(--s1); box-shadow:inset 0 0 0 1px var(--s1); font-weight:600; }
+.controls label:has(:focus-visible) { outline:2px solid var(--s1); outline-offset:2px; }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.card { background:var(--card); border:1px solid var(--ring); border-radius:12px; padding:18px; min-width:0; }
+.wide { grid-column:1/-1; }
+.tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:16px; }
+.tile .v { font-size:28px; font-weight:600; line-height:1.2; } .tile .l { color:var(--ink2); }
+@media (max-width:760px) { .grid { grid-template-columns:minmax(0,1fr); } .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+svg { display:block; width:100%; margin-top:12px; overflow:visible; } svg text { fill:var(--ink2); font-size:12px; font-variant-numeric:tabular-nums; }
+svg text.strong { fill:var(--ink); }
+.legend { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; color:var(--ink2); font-size:13px; }
+.legend i { display:inline-block; width:16px; height:2px; vertical-align:middle; margin-right:6px; }
+details { margin-top:12px; } summary { cursor:pointer; color:var(--ink2); font-size:13px; }
+.scroll { overflow:auto; max-height:320px; } table { border-collapse:collapse; width:100%; font-size:13px; margin-top:8px; }
+th,td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--grid); white-space:nowrap; font-variant-numeric:tabular-nums; }
+th { color:var(--ink2); font-weight:500; } .num { text-align:right; }
+#tip { position:fixed; pointer-events:none; background:var(--card); border:1px solid var(--axis); border-radius:8px; padding:8px 10px;
+  font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,.14); display:none; z-index:9; max-width:260px; }
+#tip b { font-weight:600; } #tip i { display:inline-block; width:12px; height:2px; vertical-align:middle; margin-right:6px; }
+.hit { fill:transparent; outline:none; } .hit:focus-visible { stroke:var(--s1); stroke-width:2; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bus delays</h1>
+  <p class="sub" id="source"></p>
+  <div class="controls"><fieldset id="pick" aria-label="Transit agency"></fieldset></div>
+  <div id="view"></div>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const DATA = /*DATA*/null;
+const NS = "http://www.w3.org/2000/svg", tip = document.getElementById("tip");
+const fmt = (v, d = 1) => v == null ? "–" : Number(v).toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d });
+const big = v => v >= 1e6 ? fmt(v / 1e6) + "M" : v >= 1e4 ? fmt(v / 1e3) + "K" : fmt(v, 0);
+const min = v => fmt(v) + " min";
+const day = s => new Date(s + "T12:00").toLocaleDateString("en", { month: "short", day: "numeric" });
+const hour = h => (h % 12 || 12) + (h < 12 ? " am" : " pm");
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? n.className = v : n.setAttribute(k, v);
+  n.append(...kids.filter(k => k != null)); return n;
+}
+function s(tag, attrs = {}, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text != null) n.textContent = text; return n;
+}
+function showTip(x, y, title, lines) {
+  tip.replaceChildren(el("div", {}, title), ...lines.map(([label, value, color]) => {
+    const row = el("div"); if (color) { const k = el("i"); k.style.background = color; row.append(k); }
+    row.append(el("b", {}, value), " " + label); return row;
+  }));
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - w - 8)) + "px";
+  tip.style.top = (y + h + 20 > innerHeight ? y - h - 10 : y + 14) + "px";
+}
+const hideTip = () => tip.style.display = "none";
+function hoverable(node, title, lines) {
+  node.setAttribute("tabindex", 0); node.setAttribute("role", "img");
+  node.setAttribute("aria-label", title + ": " + lines.map(l => l[1] + " " + l[0]).join(", "));
+  node.addEventListener("pointermove", e => showTip(e.clientX, e.clientY, title, lines));
+  node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); showTip(r.x + r.width / 2, r.y, title, lines); });
+  node.addEventListener("pointerleave", hideTip); node.addEventListener("blur", hideTip);
+}
+function table(head, body) {
+  const num = i => body.length && typeof body[0][i] === "string" && /^[–\-+\d]/.test(body[0][i]) && i > 0;
+  return el("details", {}, el("summary", {}, "Show as table"), el("div", { class: "scroll" }, el("table", {},
+    el("thead", {}, el("tr", {}, ...head.map((h, i) => el("th", num(i) ? { class: "num" } : {}, h)))),
+    el("tbody", {}, ...body.map(r => el("tr", {}, ...r.map((c, i) => el("td", num(i) ? { class: "num" } : {}, c == null ? "" : String(c)))))))));
+}
+const plainTable = (head, body) => { const t = table(head, body).querySelector("table"); t.remove(); return t; };
+function card(title, sub, wide, ...kids) {
+  return el("section", { class: "card" + (wide ? " wide" : "") }, el("h2", {}, title), sub ? el("p", { class: "sub" }, sub) : null, ...kids);
+}
+function ticks(lo, hi) {
+  const raw = (hi - lo) / 4 || 1, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(v => v >= raw), out = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step * .999; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+// series: [{name, color, values: [number|null]}], one value per x label
+function lines(labels, titles, series, everyNth, marks = {}) {
+  const host = el("div"), draw = () => {
+    const W = host.clientWidth || 480, H = 230, m = { l: 34, r: 12, t: 12, b: 26 };
+    const all = series.flatMap(d => d.values).filter(v => v != null);
+    const t = ticks(Math.min(0, ...all), Math.max(...all)), lo = t[0], hi = t[t.length - 1];
+    const x = i => m.l + (labels.length < 2 ? .5 : i / (labels.length - 1)) * (W - m.l - m.r);
+    const y = v => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+    for (const v of t) {
+      svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)" }));
+      svg.append(s("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, String(v)));
+    }
+    const nth = Math.ceil(everyNth * Math.max(1, 460 / W));
+    labels.forEach((l, i) => { if (i % nth === 0) svg.append(s("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, l)); });
+    for (const d of series) {
+      let path = "", pen = false;
+      d.values.forEach((v, i) => { if (v == null) pen = false; else { path += (pen ? "L" : "M") + x(i) + " " + y(v); pen = true; } });
+      svg.append(s("path", { d: path, fill: "none", stroke: d.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      const n = d.values.filter(v => v != null).length;
+      d.values.forEach((v, i) => { if (v != null && (n === 1 || marks[i])) svg.append(s("circle", { cx: x(i), cy: y(v), r: 4, fill: d.color, stroke: "var(--card)", "stroke-width": 2 })); });
+    }
+    const cross = s("line", { y1: m.t, y2: H - m.b, stroke: "var(--axis)", visibility: "hidden" }); svg.append(cross);
+    const hit = s("rect", { class: "hit", x: m.l, y: 0, width: Math.max(1, W - m.l - m.r), height: H, tabindex: 0, role: "img", "aria-label": "Line chart. Use the left and right arrow keys to read values." });
+    let at = 0;
+    const show = (i, cx, cy) => { at = i; cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+      showTip(cx, cy, titles[i] + (marks[i] ? " · " + marks[i] : ""), series.filter(d => d.values[i] != null).map(d => [d.name, min(d.values[i]), d.color])); };
+    const byKey = i => { const r = svg.getBoundingClientRect(); show(i, r.x + x(i), r.y + 40); };
+    hit.addEventListener("pointermove", e => { const r = svg.getBoundingClientRect();
+      show(Math.max(0, Math.min(labels.length - 1, Math.round((e.clientX - r.x - m.l) / (W - m.l - m.r) * (labels.length - 1)))), e.clientX, e.clientY); });
+    hit.addEventListener("keydown", e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); byKey(Math.max(0, Math.min(labels.length - 1, at + d))); } });
+    hit.addEventListener("focus", () => byKey(at));
+    const off = () => { cross.setAttribute("visibility", "hidden"); hideTip(); };
+    hit.addEventListener("pointerleave", off); hit.addEventListener("blur", off);
+    svg.append(hit); host.replaceChildren(svg);
+  };
+  redraw.push(draw);
+  const legend = series.length > 1 ? el("div", { class: "legend" }, ...series.map(d => { const k = el("i"); k.style.background = d.color; return el("span", {}, k, d.name); })) : null;
+  return el("div", {}, legend, host);
+}
+
+// items: [{label, value, color, title, lines}]
+function bars(items, labelWidth, format = min) {
+  const host = el("div"), draw = () => {
+    const W = host.clientWidth || 480, row = 28, H = items.length * row + 4, L = Math.min(labelWidth, W * .42), R = 62;
+    const lo = Math.min(0, ...items.map(d => d.value)), hi = Math.max(0, ...items.map(d => d.value)) || 1;
+    const left = lo < 0 ? L + 56 : L, x = v => left + (v - lo) / (hi - lo) * (W - left - R), svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+    items.forEach((d, i) => {
+      const y = i * row + 6, a = x(0), b = x(d.value), w = Math.abs(b - a), r = Math.min(4, w), dir = b >= a ? 1 : -1;
+      svg.append(s("text", { x: L - 10, y: y + 13, "text-anchor": "end", class: "strong" }, d.label));
+      svg.append(s("path", { fill: d.color, d: `M${a} ${y}H${b - dir * r}Q${b} ${y} ${b} ${y + r}V${y + 18 - r}Q${b} ${y + 18} ${b - dir * r} ${y + 18}H${a}Z` }));
+      svg.append(s("text", { x: b + dir * 7, y: y + 13, "text-anchor": dir > 0 ? "start" : "end", class: "strong" }, format(d.value)));
+      const hit = s("rect", { class: "hit", x: 0, y: i * row, width: W, height: row }); hoverable(hit, d.title || d.label, d.lines); svg.append(hit);
+    });
+    svg.append(s("line", { x1: x(0), x2: x(0), y1: 0, y2: H, stroke: "var(--axis)" })); host.replaceChildren(svg);
+  };
+  redraw.push(draw); return host;
+}
+
+let redraw = [];
+function modelCards(d) {
+  const m = d.model;
+  if (!m) return [card("Delay prediction", `Not trained yet: it needs 14 days of data and there ${d.totals.days === 1 ? "is 1" : "are " + d.totals.days} so far. Training starts by itself once there is enough.`, true)];
+  const chart = (kind, title, sub) => {
+    const c = m.comparisons[kind], names = Object.keys(c.scores), nice = n => n.endsWith(" model") ? "this model" : n;
+    return card(title, sub, false, bars(names.map(n => ({ label: nice(n), value: c.scores[n].mae_min, color: n.endsWith(" model") ? "var(--s1)" : "var(--quiet)",
+      lines: [["average error", fmt(c.scores[n].mae_min, 2) + " min"], ["within 2 minutes", fmt(c.scores[n].within_2_min_pct) + "%"]] })), 178, v => fmt(v, 2) + " min"),
+      el("p", { class: "sub" }, Object.entries(c.error_reduction_pct).map(([n, r]) => `${fmt(r.value)}% less error than “${n}” (95% range ${fmt(r.range_95[0])} to ${fmt(r.range_95[1])}%)`).join("; ") + "."),
+      table(["Method", "Average error", "Within 2 min"], names.map(n => [nice(n), fmt(c.scores[n].mae_min, 2) + " min", fmt(c.scores[n].within_2_min_pct) + "%"])));
+  };
+  const e = m.error_by_day, pick = [["route average", "var(--s3)"], ["planned model", "var(--s2)"], ["live model", "var(--s1)"]];
+  const holiday = Object.fromEntries(d.days.filter(x => x.holiday).map(x => [x.service_date, x.holiday]));
+  const marks = {}; e.forEach((r, i) => { if (holiday[r.service_date]) marks[i] = holiday[r.service_date]; });
+  return [
+    chart("planned", "Predicting ahead of time", "Average error using only the timetable, past delays and weather. Lower is better."),
+    chart("live", "Predicting 10 minutes before", "Average error for buses already on the road, using where they are now. Lower is better."),
+    card("Prediction error by day", `Average error in minutes on ${m.split.test.days} days the models never saw (${day(m.split.test.from)} to ${day(m.split.test.to)}). They learned from days before that. Dots are holidays.`, true,
+      lines(e.map(r => day(r.service_date)), e.map(r => day(r.service_date)), pick.map(([n, color]) => ({ name: n, color, values: e.map(r => r[n]) })), 2, marks),
+      table(["Day", ...pick.map(p => p[0])], e.map(r => [day(r.service_date), ...pick.map(p => fmt(r[p[0]], 2))])))
+  ];
+}
+function render(id) {
+  const d = DATA.agencies[id], t = d.totals, view = document.getElementById("view"); redraw = [];
+  document.getElementById("source").textContent = d.collected
+    ? `${d.name}, collected live by this project from the public feed every 30 seconds.`
+    : `${d.name}, from the agency's public archive of past arrivals. Not collected by this project.`;
+  const range = t.first_day === t.last_day ? day(t.first_day) : `${day(t.first_day)} to ${day(t.last_day)}`;
+  const tile = (l, v) => el("div", { class: "card tile" }, el("div", { class: "l" }, l), el("div", { class: "v" }, v));
+  const hours = [...Array(24).keys()].map(i => (i + 4) % 24), get = (type, h) => d.hours.find(r => r.day_type === type && r.hour_local === h)?.mean_delay_min ?? null;
+  const both = [["weekday", "var(--s1)"], ["weekend", "var(--s2)"]].map(([n, color]) => ({ name: n, color, values: hours.map(h => get(n, h)) })).filter(x => x.values.some(v => v != null));
+  const holidays = {}; d.days.forEach((r, i) => { if (r.holiday) holidays[i] = r.holiday; });
+  const wet = d.weather.filter(w => w.weather !== "dry"), top = d.routes.slice(0, 12), late = v => (v < 0 ? min(-v) + " early" : min(v) + " late");
+  view.replaceChildren(
+    el("div", { class: "tiles" }, tile("Arrivals measured", big(t.arrivals)), tile(`Days (${range})`, fmt(t.days, 0)), tile("Average delay", min(t.mean_delay_min)), tile("On time*", fmt(t.on_time_pct, 0) + "%")),
+    el("div", { class: "grid" },
+      card("Delay by time of day", "Average minutes late, by scheduled hour.", false, lines(hours.map(hour), hours.map(hour), both, 4),
+        table(["Hour", ...both.map(b => b.name)], hours.map((h, i) => [hour(h), ...both.map(b => fmt(b.values[i], 2))]))),
+      card("Extra delay in wet weather", "Minutes compared with dry hours on the same route, hour and day type. Holidays excluded.", false,
+        wet.length ? bars(wet.map(w => ({ label: w.weather, value: w.extra_delay_vs_dry_min ?? 0, color: "var(--s1)", lines: [["vs dry", (w.extra_delay_vs_dry_min > 0 ? "+" : "") + fmt(w.extra_delay_vs_dry_min, 2) + " min"], ["days with it", fmt(w.days, 0)], ["arrivals", big(w.arrivals)]] })), 90, v => (v > 0 ? "+" : "") + fmt(v, 2) + " min")
+          : el("p", {}, "No rain or snow in the data yet."),
+        wet.length ? el("p", { class: "sub" }, wet.map(w => `${w.weather}: ${w.days} days`).join(", ") + ". Few days, so treat these as early signs.") : null,
+        table(["Weather", "Days", "Arrivals", "Average delay", "Extra vs dry"], d.weather.map(w => [w.weather, fmt(w.days, 0), fmt(w.arrivals, 0), fmt(w.mean_delay_min, 2), fmt(w.extra_delay_vs_dry_min, 2)]))),
+      card("Most delayed routes", `Average minutes late. Top ${top.length} of ${d.routes.length} routes with enough arrivals.`, false,
+        bars(top.map(r => ({ label: r.route, title: `Route ${r.route}${r.long_name ? " " + r.long_name : ""}`, value: r.mean_delay_min, color: "var(--s1)", lines: [["average", late(r.mean_delay_min)], ["on time", fmt(r.on_time_pct, 0) + "%"], ["arrivals", big(r.arrivals)]] })), 60),
+        table(["Route", "Name", "Average delay", "On time", "Arrivals"], d.routes.map(r => [r.route, r.long_name || "", fmt(r.mean_delay_min, 2), fmt(r.on_time_pct) + "%", fmt(r.arrivals, 0)]))),
+      card("Delay by day", "Average minutes late. Dots are holidays.", false,
+        lines(d.days.map(r => day(r.service_date)), d.days.map(r => day(r.service_date)), [{ name: "average delay", color: "var(--s1)", values: d.days.map(r => r.mean_delay_min) }], Math.max(1, Math.ceil(d.days.length / 6)), holidays),
+        table(["Day", "Average delay", "On time", "Arrivals", "Holiday"], d.days.map(r => [day(r.service_date), fmt(r.mean_delay_min, 2), fmt(r.on_time_pct) + "%", fmt(r.arrivals, 0), r.holiday || ""]))),
+      ...modelCards(d),
+      d.quality.length ? card("Collection quality", "Live feed health per UTC day. A gap is over 90 seconds between two snapshots, late means data over 2 minutes old.", true,
+        el("div", { class: "scroll" }, plainTable(["Day", "Feed", "Snapshots", "Hours covered", "Gaps", "Longest gap", "Late", "Repeats", "Unreadable"],
+          d.quality.map(q => [day(q.day), { tu: "trip updates", vp: "vehicle positions" }[q.feed], fmt(q.snapshots, 0), fmt(q.hours_covered), fmt(q.gaps, 0), fmt(q.longest_gap_s, 0) + " s", fmt(q.late_snapshots, 0), fmt(q.duplicate_snapshots, 0), fmt(q.unreadable_snapshots, 0)])))) : null
+    ),
+    el("p", { class: "sub", style: "margin-top:16px" }, "* On time means between 1 minute early and 5 minutes late. First stops are left out, because buses wait there before leaving. "
+      + (d.collected ? "" : "Data: MBTA / MassDOT. ") + "Weather: Open-Meteo.com (CC BY 4.0). Updated " + new Date(DATA.built_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }) + "."));
+  redraw.forEach(f => f());
+}
+const pick = document.getElementById("pick");
+Object.entries(DATA.agencies).forEach(([id, d], i) => {
+  const input = el("input", { type: "radio", name: "agency", value: id }); input.checked = i === 0;
+  input.addEventListener("change", () => render(id)); pick.append(el("label", {}, input, d.name));
+});
+render(Object.keys(DATA.agencies)[0]);
+let timer; addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(() => redraw.forEach(f => f()), 80); });
+</script>
+</body>
+</html>

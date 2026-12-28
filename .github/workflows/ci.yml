@@ -1,0 +1,29 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  airflow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t transit-delays .
+      - name: Both DAGs load without errors
+        run: |
+          docker run --rm --entrypoint bash transit-delays -c '
+            airflow db migrate > /dev/null &&
+            airflow dags list-import-errors &&
+            airflow dags list | grep transit_hourly &&
+            airflow dags list | grep transit_daily &&
+            /opt/transit/bin/transit --help'

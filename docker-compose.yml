@@ -1,0 +1,31 @@
+# docker compose up --build -d      then open http://localhost:8080
+services:
+  collector:
+    build: .
+    image: transit-delays
+    user: "${AIRFLOW_UID:-50000}:0"
+    entrypoint: ["/opt/transit/bin/transit", "collect", "--every", "30"]
+    volumes: ["./data:/opt/project/data"]
+    restart: unless-stopped
+
+  airflow:
+    image: transit-delays
+    depends_on: [collector]
+    user: "${AIRFLOW_UID:-50000}:0"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    # standalone = web page, scheduler and database in one container: right for one computer.
+    # The one-slot pool must exist before the first task runs.
+    command: >
+      bash -c "airflow db migrate
+      && airflow pools set duckdb 1 'DuckDB allows one writer'
+      && exec airflow standalone"
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ./data:/opt/project/data
+      - airflow-logs:/opt/airflow/logs
+    restart: unless-stopped
+
+volumes:
+  airflow-logs:

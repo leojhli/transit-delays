@@ -1,0 +1,29 @@
+name: transit
+version: "1.0"
+profile: transit
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+flags:
+  send_anonymous_usage_stats: false
+vars:
+  # A delay outside this range is almost always a logging error, not a real bus.
+  min_delay_s: -1200
+  max_delay_s: 3600
+  # Within this range counts as on time.
+  on_time_early_s: -60
+  on_time_late_s: 300
+  # How far ahead of the scheduled arrival the live prediction is made.
+  lead_s: 600
+  # The newest dates are always rebuilt, because their data may still be arriving.
+  rebuild_days: 2
+models:
+  transit:
+    staging: {+materialized: view, +schema: staging}
+    int: {+materialized: table, +schema: intermediate}
+    marts: {+materialized: table, +schema: marts}
+seeds:
+  transit:
+    +schema: staging
+    holidays: {+column_types: {service_date: date}}

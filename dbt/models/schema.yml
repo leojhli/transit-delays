@@ -1,0 +1,33 @@
+version: 2
+models:
+  - name: stg_mbta__stop_events
+    data_tests:
+      - unique_combination: {arguments: {columns: [service_date, trip_id, stop_sequence]}}
+  - name: int_rt__stop_arrivals
+    data_tests:
+      - unique_combination: {arguments: {columns: [agency, service_date, trip_id, stop_sequence]}}
+  - name: fct_stop_events
+    description: One row per bus arrival at a stop.
+    data_tests:
+      - unique_combination: {arguments: {columns: [agency, service_date, trip_id, stop_sequence]}}
+    columns:
+      - {name: agency, data_tests: [not_null, {accepted_values: {arguments: {values: [grt, mbta]}}}]}
+      - {name: route_id, data_tests: [not_null]}
+      - {name: scheduled_at_utc, data_tests: [not_null]}
+      - {name: delay_s, data_tests: [not_null]}
+      - {name: hour_local, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 23}}}]}
+      - name: weather
+        data_tests: [{not_null: {config: {severity: warn}}}]
+  - name: dim_routes
+    data_tests:
+      - unique_combination: {arguments: {columns: [agency, route_id]}}
+  - name: dim_stops
+    data_tests:
+      - unique_combination: {arguments: {columns: [agency, stop_id]}}
+  - name: ml_features
+    data_tests:
+      - unique_combination: {arguments: {columns: [agency, service_date, trip_id, stop_sequence]}}
+    columns:
+      - {name: delay_s, data_tests: [not_null, {in_range: {arguments: {min_value: -1200, max_value: 3600}}}]}
+      - {name: bus_report_age_s, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 200000}}}]}
+      - {name: previous_bus_age_s, data_tests: [{in_range: {arguments: {min_value: 0, max_value: 200000}}}]}
