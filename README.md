@@ -17,11 +17,12 @@ MBTA archive (past arrivals) ──────────┘                  
 | | Grand River Transit (Waterloo) | MBTA (Boston) |
 |---|---|---|
 | How it got here | **Collected by this project**, live | **Downloaded** from the agency's public archive |
-| Used for | The pipeline, and later its own model | Training and testing the models today |
-| Amount | Grows from 27 December 2026 | 15.7 million arrivals, 8 Nov to 26 Dec 2026 |
+| Used for | Showing the live pipeline works | Training and testing the models |
+| Amount | 12,740 arrivals, from 3.7 hours on 27 December 2026 | 15.7 million arrivals, 8 Nov to 26 Dec 2026 |
 
 A model needs weeks of data, and Grand River Transit has no public archive. The MBTA does, so its
-data goes through the same dbt models. The Waterloo model trains by itself once there are 14 days.
+data goes through the same dbt models. All scores below are for Boston. There is no Waterloo model:
+collection was a short run, and training needs at least 14 days.
 
 ## Results (MBTA, 13 to 26 December 2026)
 
@@ -49,7 +50,7 @@ Needs [uv](https://docs.astral.sh/uv/). On Windows, keep the folder path short (
 
 ```
 uv sync
-uv run transit collect                                         # leave running
+uv run transit collect                                         # optional, Ctrl+C to stop
 uv run transit backfill --start 2026-11-08 --end 2026-12-26    # MBTA, about a minute
 uv run transit static
 uv run transit load
@@ -61,7 +62,9 @@ uv run transit predict --route 1 --stop 110 --at 2026-12-29T17:15
 uv run pytest
 ```
 
-### Keep it running
+### Collect all the time (optional)
+
+The trained models do not need this. It is for building up enough Waterloo data for its own model.
 
 **With Docker (Airflow):** `docker compose up --build -d`, then open http://localhost:8080. The
 password is in `docker compose logs airflow`. The collector runs as its own service. Airflow runs

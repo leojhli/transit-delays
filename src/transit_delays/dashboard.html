@@ -164,7 +164,7 @@ function bars(items, labelWidth, format = min) {
 let redraw = [];
 function modelCards(d) {
   const m = d.model;
-  if (!m) return [card("Delay prediction", `Not trained yet: it needs 14 days of data and there ${d.totals.days === 1 ? "is 1" : "are " + d.totals.days} so far. Training starts by itself once there is enough.`, true)];
+  if (!m) return [card("Delay prediction", `No model for this agency: training needs 14 days of data and there ${d.totals.days === 1 ? "is 1" : "are " + d.totals.days}.`, true)];
   const chart = (kind, title, sub) => {
     const c = m.comparisons[kind], names = Object.keys(c.scores), nice = n => n.endsWith(" model") ? "this model" : n;
     return card(title, sub, false, bars(names.map(n => ({ label: nice(n), value: c.scores[n].mae_min, color: n.endsWith(" model") ? "var(--s1)" : "var(--quiet)",
