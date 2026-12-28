@@ -7,7 +7,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run ruff check .
@@ -17,13 +17,15 @@ jobs:
   airflow:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker build -t transit-delays .
+      # --local reads the DAG files. Without it Airflow lists its database, which is empty here.
       - name: Both DAGs load without errors
         run: |
           docker run --rm --entrypoint bash transit-delays -c '
             airflow db migrate > /dev/null &&
-            airflow dags list-import-errors &&
-            airflow dags list | grep transit_hourly &&
-            airflow dags list | grep transit_daily &&
+            airflow dags list-import-errors --local &&
+            airflow dags list --local --columns dag_id --output plain | tee /tmp/dags &&
+            grep -q transit_hourly /tmp/dags &&
+            grep -q transit_daily /tmp/dags &&
             /opt/transit/bin/transit --help'
